@@ -120,6 +120,11 @@ Whenever you deploy a branch to a machine (see the anixpkgs-deploy skill), a suc
 1. **All bit-rs health checks must be healthy on that machine.** Give bitd time to run each health check at least once after the upgrade, then inspect every check with `bitctl list --json` (on a remote machine, run it over SSH; the gRPC server binds to loopback). Every health check must pass, not only the ones your change touched. For any failing check, read its remediation and `journalctl -u bitd --since '15 minutes ago'`. Then either fix it or show that it also fails on the machine's previous generation and is unrelated, and report it to the user either way. Never report a deployment as healthy while a check is failing.
 2. **Run the bit-rs regression suite when relevant code changed.** A change is relevant if it touches a package, module, service, or configuration that a regression check exercises (look at each check's command and settings in `bitctl list --json` or the generated `/etc/bitd.json`), the bitd module or plugins themselves, or shared infrastructure those checks depend on. Run the affected regressions by name with `bitctl run <name> --wait`, or run them all with `bitctl run --wait` when the change is broad or you cannot tell what it affects. All must pass. If nothing relevant changed, say so explicitly in your report and in the PR's testing notes instead of silently skipping the suite.
 
+App state needs extra care in both steps:
+
+- On a newly installed or reinstalled machine, a failing `backup_freshness` check or a failed `anix-state-restore-*` unit usually means the machine's app data has not been restored yet (often because the rclone config is missing). Until it is restored, its apps do not start and its backups refuse to run, on purpose. Run `anix-state status` and report what it shows. This is not a deployment bug, and you must not work around it, for example by deleting markers or running backups by hand.
+- Changes to `machines.appState` entries, `app-state.nix`, `rcrsync`, or the backup plugins are relevant to the `restore_drill` regression: run `bitctl run restore_drill --wait`. The drill only downloads into scratch space and never touches live data.
+
 Record the health-check and regression results (check names and pass/fail) in the PR's testing section.
 
 ## Do not regress CI pipeline runtime
