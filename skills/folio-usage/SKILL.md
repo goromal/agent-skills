@@ -56,6 +56,15 @@ folio_add_note(passage_id=p.id, body="...")            # note attaches to exactl
 - Do the `create_passage` calls first (they return the ids), then batch the highlight/tag/note calls.
 - **Note bodies render as Markdown** in the reader UI (the passage panel and the Notes page), so `folio_add_note` bodies may use Markdown — headings, `**bold**`/`*italic*`, `` `code` ``, fenced code blocks, links, blockquotes and nested lists. Summaries render the same way. Plain text still works unchanged.
 
+## Deleting a book: only with explicit approval
+
+Deleting a book is permanent and takes every highlight, note, and tag in it. There is deliberately no MCP tool for it.
+
+- Never delete a book on your own initiative, including to fix, re-ingest, or de-duplicate it. Prefer asking the user to do it in the library UI.
+- If the user asks you to, first show them the exact title and the counts from `GET /books/{id}/deletion-impact`, and wait for an explicit yes to that specific book. A general request such as "clean up my library" is not approval.
+- Only then call `DELETE /books/{id}?confirm_title=<exact title>`. Without the exact title it returns `428`. That response is a stop sign, not an instruction to retry.
+- Never work around the guard: no SQL on `folio.db`, no writing `book_delete_confirmations` rows, no dropping triggers, no replacing the database file.
+
 ## Gotchas
 
 - **`folio_get_passage` does NOT return resolved text** — only anchors plus attached `highlights`/`tags`/`notes`. Verify a highlight landed by checking those fields, not the text.
