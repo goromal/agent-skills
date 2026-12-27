@@ -118,12 +118,18 @@ Do not work around a failing memory check by deploying anyway, and do not end th
 Whenever you deploy a branch to a machine (see the anixpkgs-deploy skill), a successful upgrade alone does not prove the deployment works. Before reporting a deployment as done, and before asking for a merge:
 
 1. **All bit-rs health checks must be healthy on that machine.** Give bitd time to run each health check at least once after the upgrade, then inspect every check with `bitctl list --json` (on a remote machine, run it over SSH; the gRPC server binds to loopback). Every health check must pass, not only the ones your change touched. For any failing check, read its remediation and `journalctl -u bitd --since '15 minutes ago'`. Then either fix it or show that it also fails on the machine's previous generation and is unrelated, and report it to the user either way. Never report a deployment as healthy while a check is failing.
-2. **Run the bit-rs regression suite when relevant code changed.** A change is relevant if it touches a package, module, service, or configuration that a regression check exercises (look at each check's command and settings in `bitctl list --json` or the generated `/etc/bitd.json`), the bitd module or plugins themselves, or shared infrastructure those checks depend on. Run the affected regressions by name with `bitctl run <name> --wait`, or run them all with `bitctl run --wait` when the change is broad or you cannot tell what it affects. All must pass. If nothing relevant changed, say so explicitly in your report and in the PR's testing notes instead of silently skipping the suite.
+2. **Run a bit-rs regression check only when its result would tell you something.** Regressions are not free: the cozy checks load the GPU for up to 20 minutes each, heat the machine, and drain a laptop's battery. Use discretion for each check, on each machine:
+   - Run it when the change could plausibly break what that check exercises, and cheaper evidence (unit tests, a build, the health checks) would not show it. Each check's command and settings are in `/etc/bitd.json`.
+   - Skip it when the link is only indirect. For example, a change to bitd, the bitd module, or another plugin does not call for the cozy checks; one cheap regression is enough to show that bitd still runs them.
+   - Run checks by name with `bitctl run <name> --wait`. Do not run the whole suite with a bare `bitctl run --wait` just because a change is broad or you are unsure what it affects.
+   - Before a GPU-heavy or long check on a laptop, make sure it is on AC power (`cat /sys/class/power_supply/A*/online` prints 1). On battery, ask the user first; throttling can also make the check time out without a real fault.
+
+   Every check you run must pass, or its failure must be explained. In your report and the PR's testing notes, say which regressions you skipped and why.
 
 App state needs extra care in both steps:
 
 - On a newly installed or reinstalled machine, a failing `backup_freshness` check or a failed `anix-state-restore-*` unit usually means the machine's app data has not been restored yet (often because the rclone config is missing). Until it is restored, its apps do not start and its backups refuse to run, on purpose. Run `anix-state status` and report what it shows. This is not a deployment bug, and you must not work around it, for example by deleting markers or running backups by hand.
-- Changes to `machines.appState` entries, `app-state.nix`, `rcrsync`, or the backup plugins are relevant to the `restore_drill` regression: run `bitctl run restore_drill --wait`. The drill only downloads into scratch space and never touches live data.
+- Changes to `machines.appState` entries, `app-state.nix`, `rcrsync`, or the backup plugins that could affect backing up or restoring call for the `restore_drill` regression: run `bitctl run restore_drill --wait`. The drill only downloads into scratch space and never touches live data.
 
 Record the health-check and regression results (check names and pass/fail) in the PR's testing section.
 
